@@ -7,6 +7,7 @@ import subprocess
 import yaml
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from math import isfinite
 from requests.auth import HTTPBasicAuth
 from prometheus_client import Gauge
 from prometheus_client import start_http_server
@@ -195,6 +196,11 @@ powershelf_chassis_fail = Gauge(
 cdu_temperature = Gauge(
     "cdu_temperature_celsius",
     "Temperature metrics from CDU",
+    ["sensor_name", "rack_name"],
+)
+track_warning = Gauge(
+    "track_warning",
+    "Rack sensor warning status (1: CDU T_CS above 50 C, 0: normal)",
     ["sensor_name", "rack_name"],
 )
 cdu_pump = Gauge(
@@ -734,6 +740,10 @@ def fetch_cdu_data():
                     if label.startswith("T_") or label == "Ta":
                         cdu_temperature.labels(sensor_name=label, rack_name=rack_name).set(val)
                         cdu_entry["Temperature"][label] = {"value": val, "unit": "C"}
+                        if label == "T_CS" and not isinstance(val, bool) and isfinite(val):
+                            track_warning.labels(sensor_name=label, rack_name=rack_name).set(
+                                1 if val > 50 else 0
+                            )
                     elif label.startswith("RPM_P") or label.startswith("POW_P") or label.startswith("PWM_P"):
                         cdu_pump.labels(sensor_name=label, rack_name=rack_name).set(val)
                         cdu_entry["Pump"][label] = {"value": val, "unit": None}
